@@ -335,7 +335,7 @@ details.menu summary::after { content: " ▾"; text-decoration: none; display: i
 .wrap.wide { max-width: none; }
 .board-main { padding-top: 16px; padding-bottom: 16px; }
 .board {
-  display: grid; grid-template-columns: repeat(4, minmax(270px, 1fr)); gap: 14px;
+  display: grid; grid-template-columns: repeat(3, minmax(270px, 1fr)); gap: 14px;
   height: calc(100vh - 60px - 32px); min-height: 520px;
 }
 .col {
@@ -635,7 +635,7 @@ details.menu summary.btn::after { content: " ▾"; }
 details.pl[open] .chev::before { content: "▾"; }
 
 /* ---------- Buy gets the room: it's where most of the time goes ---------- */
-.board { grid-template-columns: minmax(250px, 0.9fr) minmax(380px, 1.9fr) minmax(250px, 0.9fr) minmax(230px, 0.8fr); }
+.board { grid-template-columns: minmax(250px, 0.9fr) minmax(380px, 1.9fr) minmax(300px, 1.1fr); }
 @media (max-width: 1180px) {
   .board { grid-template-columns: repeat(2, minmax(270px, 1fr)); }
   .board > .col:nth-child(2) { grid-row: span 2; }   /* Buy runs the full height on the left/right */
@@ -666,15 +666,13 @@ details.pl[open] .chev::before { content: "▾"; }
 .col-head:hover h2 { color: var(--accent-2); }
 @media (min-width: 1181px) {
   .board { transition: grid-template-columns 0.35s ease; }
-  .board[data-focus="scan"]      { grid-template-columns: minmax(380px, 1.9fr) minmax(240px, 0.8fr) minmax(220px, 0.75fr) minmax(220px, 0.7fr); }
-  .board[data-focus="buy"]       { grid-template-columns: minmax(240px, 0.8fr) minmax(380px, 1.9fr) minmax(220px, 0.75fr) minmax(220px, 0.7fr); }
-  .board[data-focus="import"]    { grid-template-columns: minmax(220px, 0.75fr) minmax(240px, 0.8fr) minmax(380px, 1.9fr) minmax(220px, 0.7fr); }
-  .board[data-focus="playlists"] { grid-template-columns: minmax(220px, 0.75fr) minmax(240px, 0.8fr) minmax(220px, 0.7fr) minmax(380px, 1.9fr); }
+  .board[data-focus="scan"]      { grid-template-columns: minmax(380px, 1.9fr) minmax(260px, 0.9fr) minmax(260px, 0.9fr); }
+  .board[data-focus="buy"]       { grid-template-columns: minmax(240px, 0.8fr) minmax(380px, 1.9fr) minmax(280px, 1fr); }
+  .board[data-focus="import"]    { grid-template-columns: minmax(240px, 0.8fr) minmax(280px, 1fr) minmax(380px, 1.9fr); }
   .board .col { box-shadow: none; transition: border-color 0.2s; }
   .board[data-focus="scan"] .col[data-col="scan"],
   .board[data-focus="buy"] .col[data-col="buy"],
-  .board[data-focus="import"] .col[data-col="import"],
-  .board[data-focus="playlists"] .col[data-col="playlists"] { border-color: var(--line-2); }
+  .board[data-focus="import"] .col[data-col="import"] { border-color: var(--line-2); }
 }
 
 /* ---------- narrow columns adapt to their width ---------- */
@@ -766,3 +764,13 @@ textarea.search:focus, select.search:focus { outline: 2px solid var(--accent); o
 .by-hand { color: var(--muted); font-size: 11.5px; }
 /* "+ Add" sits after the Scan Spotify ▾ pair, as its own button */
 .split .add-toggle { margin-left: 6px; border-radius: 8px !important; border-left: 1px solid var(--line-2) !important; }
+
+/* ---------- Import column: files to import, then the playlists they went into ---------- */
+.sub-head {
+  display: flex; align-items: center; gap: 8px; margin: 10px 2px 2px; padding-top: 12px;
+  border-top: 1px solid var(--line); font-size: 13px; letter-spacing: 0.02em;
+}
+.col-body .sub-head:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.sub-head .muted { font-weight: 400; margin-left: auto; }
+.sub-empty { text-align: center; padding: 14px 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.sub-empty p { margin: 0; }

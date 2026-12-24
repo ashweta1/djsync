@@ -168,9 +168,10 @@ def test_review_page_renders(cfg):
     st.tracks["2"] = Track(id="2", artist="Peggy Gou", title="Starry Night", status=APPROVED)
     st.save()
     client = create_app(cfg).test_client()
-    html = client.get("/").get_data(as_text=True)  # one board, all four columns
-    for col in ("Scan", "Buy", "Import", "Playlists"):
+    html = client.get("/").get_data(as_text=True)  # one board, three columns
+    for col in ("Scan", "Buy", "Import"):
         assert f">{col}</h2>" in html
+    assert ">Playlists</h2>" not in html  # playlists live in the Import column now
     assert "Glue" in html and "Starry Night" in html and "beatport.com" in html
 
     # "Skip unselected" with nothing ticked -> track 1 skipped
@@ -1628,3 +1629,17 @@ def test_deezer_playlist_with_nothing_to_buy(cfg):
     assert "Create Deezer playlist" not in client.get("/").get_data(as_text=True)
     client.post("/deezer-playlist")
     assert "No approved tracks" in client.get("/").get_data(as_text=True)
+
+
+def test_playlists_show_in_import_column(cfg):
+    from djsync.web import create_app
+
+    st = State(path=cfg.state_path)
+    st.tracks["1"] = Track(id="1", artist="Bicep", title="Glue", status=IMPORTED,
+                           playlist="downloads-2026-12-01", import_method="db",
+                           imported_at="2026-12-01T10:00:00Z")
+    st.save()
+    html = create_app(cfg).test_client().get("/").get_data(as_text=True)
+    imp = html.split('id="c-import"')[1]
+    assert 'id="c-pl"' in imp and "downloads-2026-12-01" in imp and "In rekordbox" in imp
+    assert html.count('class="col"') == 3

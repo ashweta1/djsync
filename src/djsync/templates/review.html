@@ -23,7 +23,7 @@
 {% endif %}
 {% if view == "board" %}
 <div class="board" data-focus="buy">
-  <script>try { const f = localStorage.getItem('djsync-focus'); if (f) document.currentScript.parentElement.dataset.focus = f; } catch (e) {}</script>
+  <script>try { let f = localStorage.getItem('djsync-focus'); if (f === 'playlists') f = 'import'; if (f) document.currentScript.parentElement.dataset.focus = f; } catch (e) {}</script>
 
   {# ============================================================ 1. Scan #}
   <section class="col" data-col="scan" aria-labelledby="c-scan">
@@ -232,14 +232,19 @@
     </div>
   </section>
 
-  {# ============================================================ 3. Import #}
+  {# ============================================================ 3. Import + playlists #}
   <section class="col" data-col="import" aria-labelledby="c-import">
     <header class="col-head">
       <span class="num" aria-hidden="true">3</span>
       <h2 id="c-import">Import</h2>
-      <b class="badge {% if ready %}hot{% endif %}">{{ ready|length }}</b>
-      <span class="col-sub" title="Recent files in other folders count too">Files found in {% for d in search_dirs %}<code>{{ d|tilde }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</span>
+      <b class="badge {% if ready %}hot{% endif %}" title="Files ready to import">{{ ready|length }}</b>
+      <span class="col-sub" title="Recent files in other folders count too">Files found in {% for d in search_dirs %}<code>{{ d|tilde }}</code>{% if not loop.last %}, {% endif %}{% endfor %} → rekordbox playlists</span>
     </header>
+    {% if playlists and can_reveal %}
+    <div class="col-tools">
+      <form method="post" action="{{ url_for('open_rekordbox') }}" class="inline"><button class="btn ghost sm">Open rekordbox</button></form>
+    </div>
+    {% endif %}
     <div class="col-body">
       {% for t in ready %}
       <article class="card ready {% if t.id in hl %}arrive{% endif %}">
@@ -275,36 +280,15 @@
         </div>
       </article>
       {% else %}
-      <div class="col-empty">
-        <div class="empty-art" aria-hidden="true">⇣</div>
-        <p>No files yet.</p>
-        <p class="muted small">Tracks you buy land here once the file appears in {% for d in search_dirs %}<code>{{ d|tilde }}</code>{% if not loop.last %} or {% endif %}{% endfor %} (subfolders too).</p>
+      <div class="{{ 'col-empty' if not playlists else 'sub-empty' }}">
+        {% if not playlists %}<div class="empty-art" aria-hidden="true">⇣</div>{% endif %}
+        <p>No files to import yet.</p>
+        <p class="muted small">Tracks you buy land here once the file appears in {% for d in search_dirs %}<code>{{ d|tilde }}</code>{% if not loop.last %} or {% endif %}{% endfor %} (subfolders too). Imports go into <code>{{ today_playlist }}</code>.</p>
         {% if to_buy %}<form method="post" action="{{ url_for('rescan_downloads') }}"><button class="btn ghost sm">Rescan Downloads</button></form>{% endif %}
       </div>
       {% endfor %}
-    </div>
-    {% if ready %}
-    <form method="post" action="{{ url_for('do_import') }}" class="col-foot stack">
-      <button class="btn primary wide" type="submit">Import {{ ready|length }} into rekordbox →</button>
-      <span class="muted small">Into <code>{{ today_playlist }}</code>. Quit rekordbox first so they go straight in.</span>
-    </form>
-    {% endif %}
-  </section>
-
-  {# ============================================================ 4. Playlists #}
-  <section class="col" data-col="playlists" aria-labelledby="c-pl">
-    <header class="col-head">
-      <span class="num" aria-hidden="true">4</span>
-      <h2 id="c-pl">Playlists</h2>
-      <b class="badge">{{ playlists|length }}</b>
-      <span class="col-sub">In rekordbox, one per day</span>
-    </header>
-    {% if playlists and can_reveal %}
-    <div class="col-tools">
-      <form method="post" action="{{ url_for('open_rekordbox') }}" class="inline"><button class="btn ghost sm">Open rekordbox</button></form>
-    </div>
-    {% endif %}
-    <div class="col-body">
+      {% if playlists %}
+      <h3 class="sub-head" id="c-pl">Playlists <b class="badge">{{ playlists|length }}</b><span class="muted small">in rekordbox, one per day</span></h3>
       {% for g in playlists %}
       <details class="pl {% if g.method == 'xml' %}pending{% endif %}" {% if loop.first %}open{% endif %}>
         <summary class="pl-head">
@@ -347,14 +331,15 @@
           </ul>
         </div>
       </details>
-      {% else %}
-      <div class="col-empty">
-        <div class="empty-art" aria-hidden="true">≡</div>
-        <p>No playlists yet.</p>
-        <p class="muted small">Imports go into <code>{{ today_playlist }}</code>.</p>
-      </div>
       {% endfor %}
+      {% endif %}
     </div>
+    {% if ready %}
+    <form method="post" action="{{ url_for('do_import') }}" class="col-foot stack">
+      <button class="btn primary wide" type="submit">Import {{ ready|length }} into rekordbox →</button>
+      <span class="muted small">Into <code>{{ today_playlist }}</code>. Quit rekordbox first so they go straight in.</span>
+    </form>
+    {% endif %}
   </section>
 </div>
 
