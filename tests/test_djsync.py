@@ -1643,3 +1643,42 @@ def test_playlists_show_in_import_column(cfg):
     imp = html.split('id="c-import"')[1]
     assert 'id="c-pl"' in imp and "downloads-2026-12-01" in imp and "In rekordbox" in imp
     assert html.count('class="col"') == 3
+
+
+def test_deezer_playlist_link_record_and_reset(cfg):
+    import time
+
+    from djsync.web import create_app
+
+    st = State(path=cfg.state_path)
+    st.tracks["1"] = Track(id="1", artist="Bicep", title="Glue", status=APPROVED)
+    st.save()
+    app = create_app(cfg)
+    client = app.test_client()
+
+    def runner(profile, items, name, job):
+        job.added.append("1")
+        job.where.append(f"Bicep – Glue: Added to {name}")
+        job.playlist_url = "https://www.deezer.com/playlist/123"
+
+    dz = app.config["deezer"]
+    real_start = dz.start
+    dz.start = lambda items, name: real_start(items, name, runner=runner)
+    client.post("/deezer-playlist")
+    for _ in range(50):
+        if not dz.job.running:
+            break
+        time.sleep(0.02)
+    html = client.get("/").get_data(as_text=True)
+    assert "https://www.deezer.com/playlist/123" in html and "Open playlist on Deezer" in html
+    assert "Bicep – Glue: Added to" in html and ">Reset<" in html
+
+    # The link survives a restart of djsync...
+    again = create_app(cfg).test_client().get("/").get_data(as_text=True)
+    assert "https://www.deezer.com/playlist/123" in again
+    # ...until you reset it.
+    client.post("/deezer-reset")
+    html = client.get("/").get_data(as_text=True)
+    assert "playlist/123" not in html and ">Reset<" not in html
+    assert not (cfg.home / "deezer_last.json").exists()
+    assert "Create Deezer playlist (1)" in html

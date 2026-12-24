@@ -53,7 +53,7 @@ def create_app(cfg: Config) -> Flask:
         return len(todo)
 
     app.config["start_research"] = start_research
-    deezer_pl = deezer.DeezerPlaylist(cfg.home / "chrome-profile")
+    deezer_pl = deezer.DeezerPlaylist(cfg.home / "chrome-profile", cfg.home / "deezer_last.json")
     app.config["deezer"] = deezer_pl
 
     def state() -> State:
@@ -400,6 +400,12 @@ def create_app(cfg: Config) -> Flask:
             flash("No approved tracks to add to Deezer.", "err")
         elif not deezer_pl.start(items, name):
             flash("A Deezer playlist is already being made. Wait for it to finish.", "err")
+        return back()
+
+    @app.post("/deezer-reset")
+    def deezer_reset():
+        """Forget the last Deezer run (or stop the one going) so you can start fresh."""
+        deezer_pl.reset()
         return back()
 
     @app.get("/deezer-status")

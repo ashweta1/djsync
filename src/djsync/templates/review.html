@@ -153,7 +153,23 @@
         <button class="btn ghost sm" title="Rescan Downloads for new files">↻ Downloads</button>
       </form>
     </div>
-    <p class="note dz-status" id="dz-status" {{ '' if deezer_job.message else 'hidden' }}>{{ deezer_job.message }}</p>
+    {% endif %}
+    {% if deezer_job.message or deezer_job.running %}
+    <div class="dz-box" id="dz-box">
+      <p class="note dz-status" id="dz-status">{{ deezer_job.message }}</p>
+      <div class="dz-actions">
+        <a class="btn sm" id="dz-link" href="{{ deezer_job.playlist_url or 'https://www.deezer.com/profile/me/playlists' }}" target="_blank" rel="noopener"
+           title="{{ 'Open ' ~ deezer_job.playlist ~ ' on Deezer' if deezer_job.playlist_url else 'djsync couldn\'t find the playlist link: this opens all your Deezer playlists' }}">{{ 'Open playlist on Deezer ↗' if deezer_job.playlist_url else 'Your Deezer playlists ↗' }}</a>
+        <form method="post" action="{{ url_for('deezer_reset') }}" class="inline">
+          <button class="btn ghost sm" id="dz-reset" title="{{ 'Stop after the current track' if deezer_job.running else 'Forget this run so you can start fresh. Nothing is deleted on Deezer.' }}">{{ 'Stop' if deezer_job.running else 'Reset' }}</button>
+        </form>
+      </div>
+      {% if deezer_job.where %}
+      <details class="dz-where"><summary>Where each track went</summary>
+        <ul>{% for w in deezer_job.where %}<li>{{ w }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </div>
     {% endif %}
     <div class="col-body">
       {% for t in to_buy %}
@@ -474,19 +490,16 @@
   // Deezer playlist progress (the run happens in a Chrome window).
   (() => {
     const el = document.getElementById('dz-status'), btn = document.getElementById('dz-btn');
-    if (!el) return;
-    let was = {{ 'true' if deezer_job.running else 'false' }};
-    const tick = async () => {
+    if (!{{ 'true' if deezer_job.running else 'false' }} || !el) return;
+    // While it runs, show progress; reload once it's done so the link and Reset appear.
+    const timer = setInterval(async () => {
       try {
         const r = await (await fetch('{{ url_for("deezer_status") }}')).json();
-        if (r.message) { el.hidden = false; el.textContent = r.message; }
+        if (r.message) el.textContent = r.message;
         if (btn) btn.disabled = r.running;
-        was = r.running;
+        if (!r.running) { clearInterval(timer); location.reload(); }
       } catch (e) {}
-    };
-    document.querySelector('form[action="{{ url_for("deezer_playlist") }}"]')
-      ?.addEventListener('submit', () => setTimeout(() => setInterval(tick, 2000), 500));
-    if (was) setInterval(tick, 2000);
+    }, 2000);
   })();
   {% if researching %}
   // The agent is working: reload when results come in, unless you're mid-selection.

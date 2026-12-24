@@ -10,9 +10,11 @@ rest still go in.
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
+from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,17 +39,49 @@ class Job:
     added: list[str] = field(default_factory=list)    # track ids
     missed: list[str] = field(default_factory=list)   # track ids to add by hand
     message: str = ""
+    playlist_url: str = ""   # the Deezer playlist, once djsync has found it
+    where: list[str] = field(default_factory=list)    # "Artist – Title: what Deezer said"
+    finished_at: str = ""
+    stop: bool = False
 
     def as_dict(self) -> dict:
         return {"running": self.running, "playlist": self.playlist, "total": self.total,
-                "added": self.added, "missed": self.missed, "message": self.message}
+                "added": self.added, "missed": self.missed, "message": self.message,
+                "playlist_url": self.playlist_url, "where": self.where,
+                "finished_at": self.finished_at}
 
 
 class DeezerPlaylist:
-    def __init__(self, profile_dir: Path):
+    def __init__(self, profile_dir: Path, record_path: Path | None = None):
         self.profile_dir = profile_dir
+        self.record_path = record_path   # the last run, so its link survives a restart
         self.job = Job()
         self._lock = threading.Lock()
+        if record_path and record_path.exists():
+            try:
+                raw = json.loads(record_path.read_text())
+                known = set(Job.__dataclass_fields__) - {"running", "stop"}
+                self.job = Job(**{k: v for k, v in raw.items() if k in known})
+            except (ValueError, TypeError):
+                pass
+
+    def _save(self) -> None:
+        if self.record_path:
+            self.record_path.parent.mkdir(parents=True, exist_ok=True)
+            d = self.job.as_dict()
+            d.pop("running")
+            self.record_path.write_text(json.dumps(d, indent=2))
+
+    def reset(self) -> None:
+        """Forget the last run (Deezer itself isn't touched). Stops a run that's going."""
+        with self._lock:
+            if self.job.running:
+                self.job.stop = True
+                self.job.message = "Stopping after the current track…"
+                return
+            self.job = Job()
+            if self.record_path and self.record_path.exists():
+                self.record_path.unlink()
 
     def start(self, items: list[Item], name: str, runner=None) -> bool:
         """Start in the background. False if a run is already going or nothing to add."""
@@ -64,12 +98,15 @@ class DeezerPlaylist:
         try:
             runner(self.profile_dir, items, name, self.job)
             n = len(self.job.added)
-            self.job.message = (f"Added {n} of {len(items)} to '{name}' on Deezer."
+            self.job.message = (("Stopped. " if self.job.stop else "")
+                                + f"Added {n} of {len(items)} to '{name}' on Deezer."
                                 + (f" Add the other {len(self.job.missed)} by hand." if self.job.missed else ""))
         except Exception as e:
             self.job.message = f"Deezer playlist stopped: {e}"
         finally:
             self.job.running = False
+            self.job.finished_at = datetime.now().isoformat(timespec="minutes")
+            self._save()
 
 
 # ---------------------------------------------------------------- browser
@@ -143,12 +180,47 @@ def _choose_playlist(page, name, create: bool) -> bool:
     if not _click_first(new):
         return False
     page.wait_for_timeout(800)
-    box = page.get_by_role("textbox").first
+    dialog = page.get_by_role("dialog")
+    box = dialog.get_by_role("textbox") if dialog.count() else page.locator("[role=dialog] input, form input")
+    if not box.count():
+        return False   # no name box: don't guess, or the track ends up in some other playlist
+    box = box.first
     box.fill(name)
     if not _click_first(page.get_by_role("button", name=re.compile(r"^(create|save|ok|done|créer)$", re.I))):
         box.press("Enter")
     page.wait_for_timeout(1200)
     return True
+
+
+def _toast(page) -> str:
+    """The confirmation Deezer shows after adding, e.g. 'Added to <playlist>'."""
+    loc = page.locator('[role="alert"], [role="status"], [class*="toast" i], [class*="snackbar" i]')
+    for _ in range(6):
+        for el in loc.all()[:5]:
+            try:
+                text = " ".join(el.inner_text(timeout=300).split())
+            except Exception:
+                continue
+            if text:
+                return text[:120]
+        page.wait_for_timeout(300)
+    return ""
+
+
+def _find_playlist_url(page, name) -> str:
+    """Your Deezer playlists page: the link of the playlist with this name."""
+    try:
+        page.goto("https://www.deezer.com/profile/me/playlists", wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_timeout(3000)
+        link = page.locator(f'a[href*="/playlist/"]:has-text("{name}")')
+        if not link.count():
+            link = page.get_by_role("link", name=re.compile(re.escape(name), re.I))
+        href = link.first.get_attribute("href", timeout=3000) if link.count() else ""
+    except Exception:
+        return ""
+    if href and href.startswith("/"):
+        href = "https://www.deezer.com" + href
+    return href if href and "/playlist/" in href else ""
 
 
 def _add_one(page, item: Item, name: str, create: bool) -> bool:
@@ -195,11 +267,16 @@ def _browser_run(profile_dir: Path, items: list[Item], name: str, job: Job) -> N
                 raise RuntimeError("not signed in to Deezer. Click the button again after signing in")
         created = False
         for i, item in enumerate(items, 1):
+            if job.stop:
+                break
             job.message = f"Adding {i} of {len(items)}: {item.artist} – {item.title}"
             try:
                 ok = _add_one(page, item, name, create=not created)
             except Exception:
                 ok = False
+            said = _toast(page) if ok else ""
+            job.where.append(f"{item.artist} – {item.title}: "
+                             + (said or ("added" if ok else "not added")))
             try:
                 page.keyboard.press("Escape")
             except Exception:
@@ -209,7 +286,10 @@ def _browser_run(profile_dir: Path, items: list[Item], name: str, job: Job) -> N
                 job.added.append(item.id)
             else:
                 job.missed.append(item.id)
-        page.goto("https://www.deezer.com/profile/me/playlists", wait_until="domcontentloaded", timeout=45000)
+        job.message = "Finding the playlist on Deezer…"
+        job.playlist_url = _find_playlist_url(page, name) if created else ""
+        if job.playlist_url:
+            page.goto(job.playlist_url, wait_until="domcontentloaded", timeout=45000)
         while ctx.pages:  # leave it open for you to check; close Chrome when done
             time.sleep(1)
         ctx.close()
