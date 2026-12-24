@@ -1579,3 +1579,52 @@ def test_add_tracks_on_the_board(cfg, monkeypatch):
     buy = html.split('id="c-buy"')[1].split('id="c-import"')[0]
     assert "Fear of Water" in buy and "added by hand" in buy
     assert "Already in your rekordbox library, not added: Bicep - Glue" in html
+
+
+def test_deezer_playlist_button_adds_all_tracks_to_buy(cfg):
+    import time
+
+    from djsync.web import create_app
+
+    st = State(path=cfg.state_path)
+    st.tracks["1"] = Track(id="1", artist="Bicep", title="Glue", status=APPROVED,
+                           deezer_url="https://www.deezer.com/track/1")
+    st.tracks["2"] = Track(id="2", artist="Peggy Gou", title="Starry Night", status=APPROVED)
+    st.tracks["3"] = Track(id="3", artist="X", title="Pending", status=PENDING)
+    st.save()
+    app = create_app(cfg)
+    client = app.test_client()
+    html = client.get("/").get_data(as_text=True)
+    assert "Create Deezer playlist (2)" in html
+
+    seen = {}
+
+    def runner(profile, items, name, job):  # stands in for Chrome
+        seen.update(items=items, name=name)
+        job.added.append(items[0].id)
+        job.missed.append(items[1].id)
+
+    dz = app.config["deezer"]
+    real_start = dz.start
+    dz.start = lambda items, name: real_start(items, name, runner=runner)
+    assert client.post("/deezer-playlist").status_code == 302
+    for _ in range(50):
+        if not dz.job.running:
+            break
+        time.sleep(0.02)
+    assert seen["name"].startswith(cfg.playlist_prefix)
+    assert sorted(i.id for i in seen["items"]) == ["1", "2"]
+    assert {i.id: i.deezer_url for i in seen["items"]}["1"] == "https://www.deezer.com/track/1"
+    status = client.get("/deezer-status").get_json()
+    assert status["running"] is False and "Added 1 of 2" in status["message"]
+    assert "Add the other 1 by hand" in status["message"]
+
+
+def test_deezer_playlist_with_nothing_to_buy(cfg):
+    from djsync.web import create_app
+
+    State(path=cfg.state_path).save()
+    client = create_app(cfg).test_client()
+    assert "Create Deezer playlist" not in client.get("/").get_data(as_text=True)
+    client.post("/deezer-playlist")
+    assert "No approved tracks" in client.get("/").get_data(as_text=True)

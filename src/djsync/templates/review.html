@@ -145,10 +145,15 @@
         <button class="btn sm" type="submit" title="Find the best place to buy each track not checked yet">✦ Find best sources ({{ todo|length }})</button>
       </form>
       {% endif %}
+      <form method="post" action="{{ url_for('deezer_playlist') }}" class="inline">
+        <button class="btn sm" type="submit" id="dz-btn" {{ 'disabled' if deezer_job.running }}
+                title="Open Deezer in Chrome and add all {{ to_buy|length }} tracks to a new {{ today_playlist }} playlist">♫ Create Deezer playlist ({{ to_buy|length }})</button>
+      </form>
       <form method="post" action="{{ url_for('rescan_downloads') }}" class="inline push">
         <button class="btn ghost sm" title="Rescan Downloads for new files">↻ Downloads</button>
       </form>
     </div>
+    <p class="note dz-status" id="dz-status" {{ '' if deezer_job.message else 'hidden' }}>{{ deezer_job.message }}</p>
     {% endif %}
     <div class="col-body">
       {% for t in to_buy %}
@@ -481,6 +486,23 @@
     if (r.top < b.top || r.bottom > b.bottom) c.scrollIntoView({block: 'nearest'});
   });
   if (location.search.includes('hl=')) history.replaceState(null, '', location.pathname + (location.search.includes('view=archive') ? '?view=archive' : ''));
+  // Deezer playlist progress (the run happens in a Chrome window).
+  (() => {
+    const el = document.getElementById('dz-status'), btn = document.getElementById('dz-btn');
+    if (!el) return;
+    let was = {{ 'true' if deezer_job.running else 'false' }};
+    const tick = async () => {
+      try {
+        const r = await (await fetch('{{ url_for("deezer_status") }}')).json();
+        if (r.message) { el.hidden = false; el.textContent = r.message; }
+        if (btn) btn.disabled = r.running;
+        was = r.running;
+      } catch (e) {}
+    };
+    document.querySelector('form[action="{{ url_for("deezer_playlist") }}"]')
+      ?.addEventListener('submit', () => setTimeout(() => setInterval(tick, 2000), 500));
+    if (was) setInterval(tick, 2000);
+  })();
   {% if researching %}
   // The agent is working: reload when results come in, unless you're mid-selection.
   let dirty = false;

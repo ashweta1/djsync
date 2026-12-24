@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from flask import Flask, flash, redirect, render_template, request, url_for
 
 from . import config as configmod
-from . import core, files, research, setup, stores
+from . import core, deezer, files, research, setup, stores
 from .config import Config
 from .state import APPROVED, IMPORTED, IN_REKORDBOX, PENDING, SKIPPED, State
 
@@ -53,6 +53,8 @@ def create_app(cfg: Config) -> Flask:
         return len(todo)
 
     app.config["start_research"] = start_research
+    deezer_pl = deezer.DeezerPlaylist(cfg.home / "chrome-profile")
+    app.config["deezer"] = deezer_pl
 
     def state() -> State:
         return State.load(cfg.state_path)
@@ -66,6 +68,7 @@ def create_app(cfg: Config) -> Flask:
             "researching": researching,
             "agent_enabled": cfg.agent_enabled,
             "needs_setup": setup.needs_setup(cfg),
+            "deezer_job": deezer_pl.job,
         }
 
     @app.template_filter("hue")
@@ -385,6 +388,23 @@ def create_app(cfg: Config) -> Flask:
             ids = [t.id for t in waiting if not t.researched_at]
         start_research(ids)
         return back(ids if track_id else None)  # highlight the card you clicked
+
+    @app.post("/deezer-playlist")
+    def deezer_playlist():
+        """Add every approved track still to buy to a new dated playlist on Deezer."""
+        st = state()
+        matched, waiting = core.match_files(cfg, st)
+        items = [deezer.Item(t.id, t.artist, t.title, t.deezer_url) for t in waiting]
+        name = f"{cfg.playlist_prefix}{date.today():%Y-%m-%d}"
+        if not items:
+            flash("No approved tracks to add to Deezer.", "err")
+        elif not deezer_pl.start(items, name):
+            flash("A Deezer playlist is already being made. Wait for it to finish.", "err")
+        return back()
+
+    @app.get("/deezer-status")
+    def deezer_status():
+        return deezer_pl.job.as_dict()
 
     @app.get("/research-status")
     def research_status():

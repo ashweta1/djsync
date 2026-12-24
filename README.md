@@ -132,6 +132,16 @@ djsync now also asks to read your playlists.
       free download on SoundCloud or Hypeddit.
    3. If no store sells it, it gives the **Deezer** link so you can still listen.
 
+   **Create Deezer playlist** (top of the Buy column) adds every track in Buy
+   to a new `downloads-YYYY-MM-DD` playlist in your Deezer account. Deezer no
+   longer gives out API keys, so djsync opens deezer.com in your installed
+   Google Chrome and clicks through it like you would: the track's Deezer link
+   (or a Deezer search), **⋯ → Add to playlist**. The Chrome window has its own
+   profile (`~/.djsync/chrome-profile`), so the first time, sign in to Deezer in
+   it; djsync waits for you. Progress shows under the button, and any tracks it
+   couldn't add are counted so you can add them from their Deezer links. If
+   Deezer changes its site, this is the part most likely to need a fix.
+
    Each track then shows a **Buy on Beatport ↗** button (or the store it
    found), the exact version, how confident the match is and a one-line reason.
    Links are only accepted from known stores, and only if they really appeared
