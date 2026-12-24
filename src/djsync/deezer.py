@@ -121,7 +121,14 @@ def _click_first(loc, timeout=1500) -> bool:
 
 
 def _signed_in(page) -> bool:
-    return page.get_by_role("link", name=re.compile(r"^(log ?in|sign ?in)$", re.I)).count() == 0
+    """Signed in to Deezer: its session cookie is set, and no Log in button shows."""
+    try:
+        if not any(c["name"] == "arl" for c in page.context.cookies("https://www.deezer.com")):
+            return False
+    except Exception:
+        pass
+    login = re.compile(r"^\s*(log ?in|sign ?in|se connecter)\s*$", re.I)
+    return not (page.get_by_role("link", name=login).count() or page.get_by_role("button", name=login).count())
 
 
 def _track_row(page, title):
@@ -258,13 +265,20 @@ def _browser_run(profile_dir: Path, items: list[Item], name: str, job: Job) -> N
         page.wait_for_timeout(2500)
         _click_first(page.get_by_role("button", name=re.compile(r"^(accept|agree|accepter)", re.I)))
         if not _signed_in(page):
-            job.message = "Sign in to Deezer in the Chrome window that opened. Waiting…"
-            for _ in range(90):  # 3 minutes
+            # This window has its own Chrome profile, so the first time it isn't signed in.
+            # Sign in once here; it stays signed in for next time.
+            page.goto("https://www.deezer.com/login", wait_until="domcontentloaded", timeout=45000)
+            job.message = ("Sign in to Deezer in the Chrome window that opened (only needed the first "
+                           "time; it remembers you). Use your email and password: Google sign-in "
+                           "may be refused in this window. Waiting…")
+            for _ in range(150):  # 5 minutes
                 page.wait_for_timeout(2000)
                 if _signed_in(page):
                     break
             else:
                 raise RuntimeError("not signed in to Deezer. Click the button again after signing in")
+            page.goto("https://www.deezer.com/", wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2000)
         created = False
         for i, item in enumerate(items, 1):
             if job.stop:
